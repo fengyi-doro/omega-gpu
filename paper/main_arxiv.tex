@@ -1,12 +1,13 @@
+\pdfoutput=1
 % =============================================================================
-% Omega-GPU — Two-Column arXiv Preprint Version (Standard article class)
-% Compile with: pdflatex main_arxiv && bibtex main_arxiv && pdflatex main_arxiv && pdflatex main_arxiv
+% Omega-GPU — arXiv Preprint Version (Standard single-column article class)
+% Compile with: pdflatex main && bibtex main && pdflatex main && pdflatex main
 % =============================================================================
-\documentclass[10pt,twocolumn]{article}
+\documentclass[11pt]{article}
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage[margin=0.78in]{geometry}
+\usepackage[margin=0.95in]{geometry}
 \usepackage{amsmath,amssymb,amsfonts,amsthm}
 \usepackage{booktabs}
 \usepackage{multirow}
@@ -18,6 +19,7 @@
 \usepackage{url}
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage[colorlinks=true,linkcolor=blue!70!black,citecolor=blue!70!black,urlcolor=blue!70!black]{hyperref}
+\setlength{\emergencystretch}{2em}
 
 \newtheorem{proposition}{Proposition}
 \newtheorem{theorem}{Theorem}
@@ -25,7 +27,7 @@
 \newtheorem{definition}{Definition}
 
 \providecommand{\sep}{\quad$\cdot$\quad}
-\newenvironment{highlights}{\par\noindent\textbf{Research Highlights}\begin{itemize}}{\end{itemize}\par\medskip}
+\newenvironment{highlights}{\par\smallskip\noindent\textbf{Highlights}\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}}{\end{itemize}\par\smallskip}
 \newenvironment{keyword}{\par\medskip\noindent\textbf{Keywords:}\ }{\par\medskip}
 
 \title{\textbf{Omega-GPU: Unifying Proof-DAG Neural MCTS and Asynchronous Alpha-Beta Tactical Shielding for Gomoku and Renju}}
@@ -36,17 +38,13 @@
   \small Bengbu 233000, China
 }
 
-\date{November 2026}
+\date{}
 
 \begin{document}
 
-\twocolumn[
-  \begin{@twocolumnfalse}
-    \maketitle
-    \input{sections/00_abstract}
-    \vspace{0.8em}
-  \end{@twocolumnfalse}
-]
+\maketitle
+
+\input{sections/00_abstract}
 
 \input{sections/01_introduction}
 \input{sections/02_related_work}
