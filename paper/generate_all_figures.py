@@ -706,9 +706,9 @@ def build_fig5():
     draw_box(ax, 55.0, 51.2, 22.8, 13.0, facecolor="#FFFFFF", edgecolor="#B45309", lw=1.4, zorder=2)
     draw_box(ax, 55.0, 61.3, 22.8, 2.9, facecolor="#B45309", edgecolor="#B45309", lw=0.0, rounding=0.7, zorder=3)
     ax.text(66.4, 62.75, "Multi-Tier Exact Solvers", fontsize=8.6, fontweight="bold", color="white", ha="center", va="center", zorder=4)
-    ax.text(56.1, 59.2, "• F22 / F31: Instant win, forced defense", fontsize=7.75, color="#1E293B", va="center", fontweight="bold")
-    ax.text(56.1, 57.0, "  & 2-step four refutation certificates", fontsize=7.55, color="#334155", va="center")
-    ax.text(56.1, 54.6, "• F17 / F48: Async parallel df-pn VCT", fontsize=7.75, color="#1E293B", va="center", fontweight="bold")
+    ax.text(56.1, 59.2, "• Threat Hypergraph & 2-Step Pruner", fontsize=7.75, color="#1E293B", va="center", fontweight="bold")
+    ax.text(56.1, 57.0, "  instant wins, forced defense & forks", fontsize=7.55, color="#334155", va="center")
+    ax.text(56.1, 54.6, "• Sync VCT & Async Parallel df-pn", fontsize=7.75, color="#1E293B", va="center", fontweight="bold")
     ax.text(56.1, 52.3, "• Renju Endgame & Exact Draw Bounds", fontsize=7.65, color="#334155", va="center")
 
     draw_arrow(ax, (26.2, 57.5), (28.2, 57.5), color="#334155", lw=1.5)
@@ -723,24 +723,24 @@ def build_fig5():
             fontsize=9.3, fontweight="bold", color="#005A8D", va="center")
 
     gpu_cards = [
-        (2.8, 17.4, "B=1 Root & F20 Prior",
+        (2.8, 17.4, "B=1 Root & KL Prior",
          ["• Immediate B=1 FP16 root eval",
-          "• F20 KL prior fusion:",
-          "  π(a) ∝ p(a)^0.77 · q(a)^0.23",
+          "• KL root prior fusion:",
+          "  π̃(a) ∝ g(a)^0.77 · c(a)^0.23",
           "• 4-ply PV anchor guidance"]),
         (21.9, 18.4, "Twin-Flight 2×B=8 Async",
          ["• 1 GPU stream, 2 async requests",
           "• In-flight D₄ row coalescing",
-          "• v3 FP16 fused-RoPE kernel:",
+          "• Canonical unfused FP16 RoPE:",
           "  887.8 evals/s on Arc B390"]),
         (42.0, 17.0, "32K D₄ Resident Cache",
          ["• 32K-entry lock-striped table",
           "• Canonical D₄ board + rule",
           "  + side + VCF plane key",
           "• +12.2% effective eval rate"]),
-        (60.7, 17.1, "F27 Implicit Minimax",
-         ["• Hybrid PUCT backup:",
-          "  V = 0.80 Q + 0.20 Q_mm",
+        (60.7, 17.1, "Implicit Minimax Backup",
+         ["• Proof-clamped hybrid edge:",
+          "  F_c = Π(0.80 q + 0.20 m)",
           "• Exact [ℓ, u] overrides Q",
           "• Emits MCTS leader a*_GPU"]),
     ]
@@ -787,7 +787,7 @@ def build_fig5():
             fontsize=8.3, fontweight="bold", color="white", ha="center", va="center", zorder=4)
     p1_lines = [
         "• Full-width 8-thread AVX2 alpha-beta on root position (8 MiB TT)",
-        "• Depth-6 PV forms F20 target q (0.90 leader mass, 0.10 tail)",
+        "• Depth-6 PV forms KL target c (0.90 leader mass, 0.10 tail)",
         "• Streams 4-ply PV anchor to guide MCTS expansion",
         "• Verified root +M forced mate → immediate exact win certificate",
     ]
@@ -813,7 +813,7 @@ def build_fig5():
 
     # Clean inter-band arrows in Corridor 2 (y = 23.6 .. 27.6) — zero border/text crossing!
     draw_arrow(ax, (14.4, 23.65), (14.4, 27.45), color="#17846B", lw=1.55)
-    ax.text(15.2, 25.6, "F20 KL prior + 4-ply PV", fontsize=7.5, fontweight="bold", color="#0F5E4C", va="center")
+    ax.text(15.2, 25.6, "KL prior + 4-ply PV", fontsize=7.5, fontweight="bold", color="#0F5E4C", va="center")
 
     draw_arrow(ax, (64.0, 27.45), (58.5, 23.75), color="#0072B2", lw=1.45, ls="--")
     ax.text(62.8, 25.6, "Disagreement query a*_GPU", fontsize=7.5, fontweight="bold", color="#005A8D", va="center")
@@ -830,8 +830,8 @@ def build_fig5():
          ["ProofDag ℓ = +1,", "df-pn VCT win, or", "Shield +M mate"]),
         (34.6, 12.4, "#FEE2E2", "#C0392B", "Priority 2 · Hard Veto",
          ["Blocks any a*_GPU", "refuted by opponent", "+M in Phase 2 audit"]),
-        (19.2, 12.4, "#DBEAFE", "#0072B2", "Priority 3 · F27 Select",
-         ["0.80 Q + 0.20 Q_mm", "with ≥20% visit", "support & [ℓ, u] safe"]),
+        (19.2, 12.4, "#DBEAFE", "#0072B2", "Priority 3 · Hybrid Select",
+         ["0.80 q + 0.20 m", "with ≥20% visit", "support & [ℓ, u] safe"]),
         (4.0, 12.0, "#DCFCE7", "#15803D", "Committed Move",
          ["Emit legal (x, y)", "Promote child root", "with γ = 1.0 reuse"]),
     ]
@@ -890,10 +890,10 @@ def build_fig6():
     ]
 
     shootout = [
-        ("v3 FP16\n(Champion)", 863.16, 887.75, 0.003670, True),
-        ("F74-Exact\n(Fused)", 673.75, 673.68, 0.003392, False),
-        ("F74-Strict\n(Fused)", 670.41, 676.87, 0.006574, False),
-        ("F66\n(Fused)", 670.48, 664.00, 0.006574, False),
+        ("Unfused FP16\n(Champion)", 863.16, 887.75, 0.003670, True),
+        ("Full RMSNorm\n(Folded)", 673.75, 673.68, 0.003392, False),
+        ("Strict RMSNorm\n(Folded)", 670.41, 676.87, 0.006574, False),
+        ("Fused QKV\n(Folded)", 670.48, 664.00, 0.006574, False),
     ]
 
     fig, (ax_a, ax_b) = plt.subplots(
@@ -1004,7 +1004,7 @@ def build_fig6():
               fontsize=8.3, fontweight="bold", color="#0F172A", zorder=5)
     ax_b.text(845, 1.98, "• 80/80 Legal Top-1 Parity", ha="left", va="center",
               fontsize=7.9, color="#17846B", fontweight="bold", zorder=5)
-    ax_b.text(845, 2.44, "• v3 max |ΔWDL| = 0.0037", ha="left", va="center",
+    ax_b.text(845, 2.44, "• Unfused max |ΔWDL| = 0.0037", ha="left", va="center",
               fontsize=7.7, color="#334155", zorder=5)
     ax_b.text(845, 2.90, "• GPU.0 FP16 cache hit = YES", ha="left", va="center",
               fontsize=7.7, color="#334155", zorder=5)
@@ -1031,8 +1031,8 @@ def build_fig6():
     )
     fig.text(
         0.02, 0.026,
-        "Panel A: 224 independently replayed games across official_3s (3s+0.1s), official_5s (5s+0.15s), and disjoint v5_base reserve openings (0 timeouts, 0 illegal moves).\n"
-        "Panel B: OpenVINO 2026.4.1 FP16 benchmark on Intel Arc B390 (Xe2). Decomposed RoPE in v3 FP16 triggers native Xe2 XMX kernels, outperforming fused custom graphs by +31.2% at 2×B=8.",
+        "Panel A: 224 independently replayed games across official_3s (3s+0.1s), official_5s (5s+0.15s), and disjoint reserve openings (0 timeouts, 0 illegal moves).\n"
+        "Panel B: OpenVINO 2026.4.1 FP16 benchmark on Intel Arc B390 (Xe2). Canonical unfused FP16 triggers native Xe2 XMX kernels, outperforming folded graphs by +31.2% at 2×B=8.",
         fontsize=7.85, color="#334155", linespacing=1.35
     )
     return fig

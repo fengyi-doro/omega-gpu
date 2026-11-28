@@ -1,0 +1,35 @@
+{
+  "games": 24,
+  "pairs": 12,
+  "timed_turns": 2169,
+  "board_moves_replayed": 2169,
+  "hard_flags": 0,
+  "illegal_moves": 0,
+  "referee_mismatches": 0,
+  "json_psq_mismatches": 0,
+  "min_unused_bank_ns": 84594200,
+  "longest_move_ns": 585784800,
+  "rule_fixtures": [
+    "standard_five",
+    "standard_overline",
+    "white_overline",
+    "black_overline",
+    "exact_five_priority",
+    "two_threes",
+    "two_fours",
+    "two_collinear_fours",
+    "two_ends_of_one_four",
+    "recursive_false_three",
+    "recursive_true_three"
+  ],
+  "plan_sha256": "6b9871767f545835f39f35a739f4598f5c999c29747eec432743a6ba56620fcb",
+  "book_sha256": "fd9a756e0993ebbde5a14c1b5841d4c06484ffe89ec2de4b0062977b1845119e",
+  "max_simultaneous_pairs": 1,
+  "verified_sha256": {
+    "omega": "01e27190ef4495e533977d8e5894658724f8b228d30088c4ce1fd71821fe5d5d",
+    "orig": "4a7df75375d2a5993ea8f55457c16c237f0627c2c4326eed3837461f5de22462",
+    "model": "10240d3b4547bd052a38fed7584bc48e3ca724755791afdd9b08415a8d8a351b",
+    "shield": "f4e3d1a001fd9d43946502e8b7abeb1ca0e9c7d65c517241c95b18b02834e14e"
+  },
+  "verified_orig_runtime_files": 7
+}
