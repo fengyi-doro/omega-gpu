@@ -1,0 +1,62 @@
+% =============================================================================
+% Omega-GPU — Two-Column arXiv Preprint Version (Standard article class)
+% Compile with: pdflatex main_arxiv && bibtex main_arxiv && pdflatex main_arxiv && pdflatex main_arxiv
+% =============================================================================
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=0.78in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts,amsthm}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!70!black,citecolor=blue!70!black,urlcolor=blue!70!black]{hyperref}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{definition}{Definition}
+
+\providecommand{\sep}{\quad$\cdot$\quad}
+\newenvironment{highlights}{\par\noindent\textbf{Research Highlights}\begin{itemize}}{\end{itemize}\par\medskip}
+\newenvironment{keyword}{\par\medskip\noindent\textbf{Keywords:}\ }{\par\medskip}
+
+\title{\textbf{Omega-GPU: Unifying Proof-DAG Neural MCTS and Asynchronous Alpha-Beta Tactical Shielding for Gomoku and Renju}}
+
+\author{
+  Zhihao Shi\thanks{Corresponding author. E-mail: \texttt{2702230115@ahstu.edu.cn}} \\
+  \small School of Information and Network Engineering, Anhui Science and Technology University \\
+  \small Bengbu 233000, China
+}
+
+\date{November 2026}
+
+\begin{document}
+
+\twocolumn[
+  \begin{@twocolumnfalse}
+    \maketitle
+    \input{sections/00_abstract}
+    \vspace{0.8em}
+  \end{@twocolumnfalse}
+]
+
+\input{sections/01_introduction}
+\input{sections/02_related_work}
+\input{sections/03_methodology_proof_mcts}
+\input{sections/04_heterogeneous_shield_systems}
+\input{sections/05_experiments_and_ablations}
+\input{sections/06_discussion_conclusion}
+\input{sections/07_declarations}
+
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\end{document}

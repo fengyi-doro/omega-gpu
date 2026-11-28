@@ -1,0 +1,175 @@
+\section{Asynchronous Alpha-Beta Tactical Shielding and Real-Time Co-Design}\label{sec:shield_systems}
+
+While deep policy-value networks coupled with proof-guided Monte Carlo Tree Search (MCTS) excel at global whole-board judgment and multi-front potential assessment \cite{silver2017mastering,silver2018general,wu2019accelerating}, real-time Freestyle Gomoku and Renju under rapid Fischer time controls expose a structural vulnerability in pure neural search. Non-VCF forcing sequences---such as quiet double-three preparations, multi-move Renju foul traps, and long-horizon tactical forks---can span $12$--$20$ plies of quiet intermediate moves that evade bounded local threat solvers \cite{allis1994searching,nagai2002dfpn} and fall beneath the visit horizon of GPU leaf batching. Conversely, SIMD-accelerated alpha-beta engines \cite{knuth1975analysis} traverse millions of positions per second to resolve deep tactical trees, yet their hand-crafted or shallow NNUE centipawn evaluations frequently misjudge subtle whole-board compensation. Existing MCTS--minimax hybrids typically inject heuristic minimax evaluations directly into MCTS value backups \cite{baier2015mcts}, which corrupts calibrated win-draw-loss (WDL) probability intervals and destabilizes exact proof propagation.
+
+To reconcile deep tactical safety with uncorrupted neural-proof convergence under strict sub-millisecond clock ceilings, \textsc{Omega-GPU} introduces an \emph{asynchronous heterogeneous co-design} (Figure~\ref{fig:architecture}). Rather than blending incompatible value scales, \textsc{Omega-GPU} isolates a resident $8$-thread AVX2 alpha-beta engine (\textsc{Rapfi-plus v4}, termed \emph{Shield}) on disjoint CPU cores alongside a dedicated GPU/MCTS/DAG controller driving twin-flight FP16 neural inference. Across an intra-turn schedule, Shield serves strictly as: (i) a shallow root prior regularizer via Kullback--Leibler (KL) opinion pooling, (ii) a zero-value-bias principal-variation (PV) frontier spotlight, and (iii) an asynchronous opponent-refutation verifier whose hard veto triggers \emph{if and only if} a forced mate is proven.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig5_omega_architecture.pdf}
+\caption{Neuro-symbolic heterogeneous dual-brain architecture and intra-turn execution timeline of \textsc{Omega-GPU}. Top: persistent $\gamma=1.0$ game-state subtree, $D_4$-canonicalized \texttt{ProofDag} $[\ell,u]$, and multi-tier exact solvers. Middle: asynchronous GPU neural MCTS stream on logical cores $8$--$11$ + \texttt{GPU.0} FP16 ($B=1$ root + twin-flight $2\times B=8$ leaf evaluation, $32\text{K}$ $D_4$ cache, and \texttt{F27} implicit minimax backup). Bottom: disjoint $8$-thread AVX2 alpha-beta Tactical Shield on cores $0$--$7$ executing Phase~1 root prior/PV guidance ($0$--$60\%$ clock) followed by Phase~2 preemptive \texttt{STOP} and child opponent-refutation mate auditing ($60$--$100\%$ clock + banked $120\text{ ms}$ confirmation). Right: four-tier commitment arbiter where exact proofs and Tier-1 opponent-mate vetoes strictly override neural value estimates.}\label{fig:architecture}
+\end{figure*}
+
+\subsection{Heterogeneous Dual-Brain Thread and Core Topology}\label{subsec:core_topology}
+
+Resource contention between multi-threaded alpha-beta workers and GPU driver dispatch threads induces severe tail-latency jitter in real-time search. \textsc{Omega-GPU} eliminates cross-subsystem interference at the operating-system scheduler level through strict processor affinity partitioning, lifetime containment, and lock-free inter-process communication (IPC).
+
+At startup in production GPU mode (\texttt{OMEGA\_OV\_DEVICE=GPU}), the parent \textsc{Omega-GPU} process queries hardware topology and binds its own process affinity mask exclusively to \texttt{0x0F00} (logical processors $8$--$11$). Within these four dedicated host cores, ownership is strictly single-writer:
+\begin{enumerate}
+    \item \textbf{MCTS/DAG Owner and GPU Controller:} A single deterministic search thread owns all mutations to the resident MCTS search tree, the $65{,}536$-record transposition proof directed acyclic graph (\texttt{ProofDag}), the $D_4$ neural evaluation cache, and the OpenVINO \texttt{GPU.0} asynchronous inference slots compiled with \texttt{PERFORMANCE\_HINT=LATENCY}, \texttt{INFERENCE\_PRECISION\_HINT=f16}, and two compilation threads.
+    \item \textbf{Protocol Command Reader:} A lightweight background thread parses Gomocup protocol commands from standard input into a condition-variable queue while maintaining an atomic interrupt sequence counter (\texttt{std::atomic<uint64\_t>} with relaxed memory ordering) so \texttt{STOP} and \texttt{END} signals abort search loops with zero lock contention.
+    \item \textbf{Bounded Snapshot Tactical Worker:} When asynchronous depth-first proof-number / victory-by-continuous-threats probing is enabled (\texttt{OMEGA\_PARALLEL\_DFPN=1}, \texttt{OMEGA\_PARALLEL\_VCT\_MS=16}), at most one \texttt{std::async} task executes \texttt{dfpn::prove} \cite{nagai2002dfpn} or bounded VCT search on an immutable value-copied board snapshot (capped at $6{,}400$ nodes, $31$ plies, and at most $5$ checks per turn), returning certificates to the owner thread on its own clock without shared-memory locks.
+\end{enumerate}
+
+Concurrently, \texttt{Shield::boot} spawns the resident \textsc{Rapfi-plus v4} executable in a suspended state (\texttt{CREATE\_SUSPENDED | CREATE\_NO\_WINDOW}) and attaches it to an OS Job Object configured with \texttt{JOB\_OBJECT\_LIMIT\_KILL\_ON\_JOB\_CLOSE} (mirroring Linux control-group lifecycle binding and \texttt{sched\_setaffinity} masks), guaranteeing zero orphan worker processes upon parent termination. Before resuming the child's primary thread, the controller verifies its own \texttt{0x0F00} placement and pins the child process exclusively to affinity mask \texttt{0x00FF} (logical cores $0$--$7$, verified via \texttt{GetProcessAffinityMask}), initializing an $8$-thread AVX2 worker pool with a resident $8{,}192\text{ KiB}$ ($8\text{ MiB}$) transposition table (\texttt{INFO thread\_num 8}, \texttt{INFO hash\_size 8192}, \texttt{pondering 0}, \texttt{show\_detail 2}).
+
+Communication between the \texttt{0x0F00} controller and the \texttt{0x00FF} Shield process traverses two unidirectional anonymous pipes provisioned with $64\text{ KiB}$ ($65{,}536$-byte) kernel ring buffers. During search, \texttt{Shield::poll} performs non-blocking inspection via \texttt{PeekNamedPipe}, draining available telemetry in $8{,}192$-byte chunks without ever stalling GPU leaf assembly. To prevent asynchronous pipe desynchronization across mid-search interruptions, \textsc{Omega-GPU} enforces an alternating state-fence protocol: before issuing a new search command, \texttt{Shield::idle} toggles a boolean \texttt{hashFence} token, transmitting either \texttt{YXSHOWHASHUSAGE} or \texttt{ABOUT} at $4\text{ ms}$ retry intervals until the matching sentinel line returns, ensuring all residual PV output from prior searches is deterministically flushed. Incremental board transitions exploit \texttt{TURN} (one-ply advance) and \texttt{TAKEBACK} (one-ply retraction after child refutation probing) rather than full \texttt{YXBOARD} reloads, preserving transposition locality inside Shield's $8{,}192\text{ KiB}$ hash table.
+
+\subsection{Shallow Prior KL-Projection and Principal-Variation Frontier Anchoring}\label{subsec:f20_pv_anchor}
+
+During early root exploration, neural policy priors occasionally assign modest probability mass to a uniquely urgent tactical defence or quiet fork initiation. \textsc{Omega-GPU} bridges this gap through two strictly decoupled mechanisms---root KL-prior fusion (\texttt{F20}) and PV frontier anchoring---neither of which permits heuristic centipawn scores to contaminate MCTS value backups.
+
+\paragraph{Shallow Prior KL-Projection (\texttt{F20})}
+As Shield streams iterative-deepening lines on the root state $s_0$, \textsc{Omega-GPU} latches the exact depth-$6$ principal-variation move $a_{\mathrm{prior},6}$ (\texttt{prior.depth == 6}). Depth $6$ represents an optimal latency--accuracy sweet spot: an $8$-thread AVX2 search completes six plies within a few milliseconds---early enough to guide almost the entire GPU simulation budget while filtering shallow $1$--$5$-ply horizon artifacts. Once $s_0$ is expanded by the neural network (including \texttt{RootMix9} specialist logit calibration when \texttt{OMEGA\_ROOT\_MIX9=1}) into $K = |\mathcal{A}_{\mathrm{adm}}(s_0)|$ game-theoretically admissible root edges with normalized neural priors $g_i = P_{\mathrm{GPU}}(a_i) / \sum_{j=1}^{K} P_{\mathrm{GPU}}(a_j)$, \texttt{fusePrior} verifies that $a_{\mathrm{prior},6}$ is viable ($a_{\mathrm{prior},6} \in \mathcal{A}_{\mathrm{adm}}(s_0)$ and unrefuted in \texttt{ProofDag}) at index $i_{\mathrm{pv}}$. We construct a concentrated target distribution $c \in \Delta^{K-1}$ (\texttt{separatePv = true}):
+\begin{equation}\label{eq:f20_target}
+    c_i = \begin{cases}
+        1, & \text{if } K = 1, \\
+        0.90, & \text{if } K > 1 \text{ and } i = i_{\mathrm{pv}}, \\
+        \dfrac{0.10}{K - 1}, & \text{if } K > 1 \text{ and } i \neq i_{\mathrm{pv}}.
+    \end{cases}
+\end{equation}
+Rather than forming an arithmetic linear mixture $(1-\alpha_{\mathrm{cpu}}) g_i + \alpha_{\mathrm{cpu}} c_i$, \texttt{f20::fuse} computes the \emph{logarithmic opinion pool} \cite{genest1986combining} with weight $\alpha_{\mathrm{cpu}} = \texttt{OMEGA\_CPU\_PRIOR} = 0.23$, which uniquely minimizes the weighted Kullback--Leibler divergence $(1-\alpha_{\mathrm{cpu}}) D_{\mathrm{KL}}(\tilde{P} \parallel g) + \alpha_{\mathrm{cpu}} D_{\mathrm{KL}}(\tilde{P} \parallel c)$:
+\begin{equation}\label{eq:f20_kl_pool}
+    \tilde{P}(a_i) = \frac{\exp\!\big((1 - \alpha_{\mathrm{cpu}})\ln g_i + \alpha_{\mathrm{cpu}}\ln c_i\big)}{\sum_{j : g_j > 0} \exp\!\big((1 - \alpha_{\mathrm{cpu}})\ln g_j + \alpha_{\mathrm{cpu}}\ln c_j\big)} = \frac{g_i^{1 - \alpha_{\mathrm{cpu}}} c_i^{\alpha_{\mathrm{cpu}}}}{\sum_{j : g_j > 0} g_j^{1 - \alpha_{\mathrm{cpu}}} c_j^{\alpha_{\mathrm{cpu}}}}, \quad \forall g_i > 0,
+\end{equation}
+with $\tilde{P}(a_i) = 0$ if $g_i = 0$. Crucially, KL projection acts \emph{multiplicatively}: if Shield proposes a strategically anti-positional move that the neural network strongly rejects ($g_{i_{\mathrm{pv}}} \ll 10^{-3}$), the geometric factor $g_{i_{\mathrm{pv}}}^{0.77}$ suppresses premature visit waste, whereas any plausible tactical candidate ($g_{i_{\mathrm{pv}}} \in [0.02, 0.30]$) is sharply elevated into immediate PUCT contention \cite{rosin2011multi}. Moreover, $\tilde{P}$ is stored in a turn-local root overlay (\texttt{fusedPriors}), leaving edge-intrinsic priors $e.\texttt{prior}$ untouched when children are subsequently promoted to the root.
+
+\paragraph{Principal-Variation Frontier Anchoring}
+When Shield reaches tactical maturity ($d_{\mathrm{cpu}} \ge 10$ with a valid multi-ply \texttt{BESTLINE}), \texttt{pvFrontier} projects up to $k = \texttt{OMEGA\_PV\_ANCHOR\_PLIES} = 4$ plies of Shield's principal variation---prioritizing the opponent-refutation PV prefixed by the probed candidate move during Phase~2, or the root PV otherwise---directly into the MCTS tree, subject to a per-turn cap of $\max(4, 3k) = 12$ anchored expansions. Walking down $a_{\mathrm{pv},0}, \dots, a_{\mathrm{pv},k-1}$, \texttt{pvFrontier} instantiates missing legal child nodes, absorbs existing \texttt{ProofDag} bounds, and returns the first unexpanded, non-pending, game-theoretically open node ($\ell < u$, $-u_{\mathrm{child}} \ge \ell_{\mathrm{parent}}$) directly to the GPU leaf batcher ahead of standard PUCT selection. That frontier leaf then passes through the exact local tactical solver (\texttt{probe}) and \texttt{B24} FP16 WDL evaluation pipeline. Shield's centipawn score never touches any node's empirical value sum or minimax interval; alpha-beta serves purely as a structural searchlight that compels MCTS and \texttt{ProofDag} to evaluate sharp forcing variations before visit dilution occurs.
+
+\subsection{Two-Phase Opponent-Refutation Handoff and Tier-1 Mate Veto}\label{subsec:two_phase_veto}
+
+Let $T_{\mathrm{soft}}$ and $T_{\mathrm{hard}}$ denote the turn's nominal soft target and strict safety deadline computed by \texttt{ProtocolClock::limits} (which frontloads thinking budgets across critical opening and midgame plies $< 55$ when \texttt{OMEGA\_FRONTLOAD=1}). Intra-turn CPU--GPU coordination unfolds across a two-phase schedule governed by the handoff ratio $\rho_{\mathrm{reply}} = \texttt{OMEGA\_REPLY\_AT} = 0.60$, summarized in Algorithm~\ref{alg:cosearch_veto}.
+
+\paragraph{Phase 1: Root Co-Search and Tactical Arbitration Signals ($0 \le t < 0.60\, T_{\mathrm{soft}}$)}
+Within the opening window $t < \max(25\text{ ms}, 0.25\, T_{\mathrm{soft}})$, Shield starts an unrestricted root search on history $h$ with internal turn limit $\lfloor 1.4\, T_{\mathrm{soft}} \rfloor$. Throughout Phase~1, non-blocking polling monitors three root signals:
+\begin{enumerate}
+    \item \textbf{Instant Root Mate Capture (\texttt{cpu\_mate}):} If Shield proves a forced win ($\texttt{cpu.mate} > 0$, parsed from \texttt{+M} telemetry) on an admissible, non-vetoed root move while $u(s_0) = +1$, \textsc{Omega-GPU} latches \texttt{rootMateMove}, terminates GPU simulation immediately, and commits the winning move.
+    \item \textbf{Decisive Root Advantage (\texttt{cpu\_advantage}):} If no forced mate or veto intervenes by turn end, yet Shield reaches $d_{\mathrm{cpu}} \ge 12$ with finite score $S_{\mathrm{cpu}} \ge \texttt{OMEGA\_ADVANTAGE\_SCORE} = 650\text{ cp}$ on a viable move while $u(s_0) = +1$, \textsc{Omega-GPU} overrides the MCTS choice with $a_{\mathrm{cpu}}$.
+    \item \textbf{Blended-Value Near-Tie Override (\texttt{cpu\_near\_tie}):} Root candidates in \texttt{ranking()} are filtered against \texttt{ProofDag} losses and sorted lexicographically by whether visits meet the support floor $N_{\mathrm{floor}} = \max(1, \lceil \beta_{\mathrm{sup}} N_{\max} \rceil)$ ($\beta_{\mathrm{sup}} = \texttt{OMEGA\_SUPPORT\_FRACTION} = 0.20$) and by the \texttt{F27} blended edge value
+    \begin{equation}\label{eq:f27_shield_blend}
+        V_{\mathrm{edge}}(s_0, a) = \operatorname{clip}_{[-u(s'), -\ell(s')]}\!\Big((1 - \alpha_{\mathrm{mm}})(-Q(s')) + \alpha_{\mathrm{mm}}(-V_{\mathrm{mm}}(s'))\Big),
+    \end{equation}
+    where $\alpha_{\mathrm{mm}} = \texttt{OMEGA\_ALPHA} = 0.20$ interpolates empirical MCTS mean $-Q(s')$ with backed-up minimax value $-V_{\mathrm{mm}}(s')$. When $a^* \neq a_{\mathrm{cpu}}$ at $d_{\mathrm{cpu}} \ge 12$ ($N(s_0, a_{\mathrm{cpu}}) \ge 1$) and $V_{\mathrm{edge}}(s_0, a^*) - V_{\mathrm{edge}}(s_0, a_{\mathrm{cpu}}) \le \texttt{OMEGA\_ADVICE\_MARGIN} = 0.12$, \textsc{Omega-GPU} breaks the near-tie in favor of $a_{\mathrm{cpu}}$.
+\end{enumerate}
+
+\paragraph{Preemptive Handoff and Phase 2 Opponent-Refutation Verification ($t \ge 0.60\, T_{\mathrm{soft}}$)}
+Halting an $8$-thread AVX2 search and completing the pipe idle-acknowledgement fence incurs approximately $30\text{ ms}$ of turnaround latency in rapid play. Waiting until $0.60\, T_{\mathrm{soft}}$ to issue \texttt{STOP} would compress Phase~2 refutation search. \textsc{Omega-GPU} therefore arms the handoff preemptively at
+\begin{equation}\label{eq:arm_handoff}
+    t_{\mathrm{arm}} = \rho_{\mathrm{reply}} T_{\mathrm{soft}} - \min(32\text{ ms},\; 0.13\, T_{\mathrm{soft}}).
+\end{equation}
+Once $t \ge t_{\mathrm{arm}}$ (given $d_{\mathrm{cpu}} \ge 6$ and $t + 12\text{ ms} < T_{\mathrm{soft}}$), if the live MCTS leader $a^*$ disagrees with $a_{\mathrm{cpu}}$, \textsc{Omega-GPU} dispatches an asynchronous \texttt{STOP} to Shield \emph{while twin-flight GPU MCTS continues uninterrupted}. When Shield acknowledges completion at $t \ge \rho_{\mathrm{reply}} T_{\mathrm{soft}}$, the live MCTS leader $a^*$ is re-evaluated: if MCTS converged onto $a_{\mathrm{cpu}}$ during the $\sim 30\text{ ms}$ stop window ($a^* = a_{\mathrm{cpu}}$) and $t + 55\text{ ms} < T_{\mathrm{soft}}$, Shield seamlessly resumes root search on $h$; otherwise, Shield launches Phase~2 on the extended history $h \oplus [a^*]$ over base window $W_0 = \min(80\text{ ms}, T_{\mathrm{soft}} - t - 4\text{ ms}, T_{\mathrm{hard}} - t - 30\text{ ms})$ to search from the \emph{opponent's} perspective for a refutation of $a^*$.
+
+\paragraph{Zero-False-Positive Tier-1 Mate Veto and Dynamic Fischer Bank Extension}
+A core design invariant of \textsc{Omega-GPU} is that \emph{a finite heuristic centipawn score on $h \oplus [a^*]$ never vetoes the neural MCTS leader}. Instead, high opponent centipawn evaluations trigger a dynamic time-investment escalation designed strictly to resolve whether a forced mate exists. Specifically, a \emph{finite danger alarm} fires whenever $d_{\mathrm{reply}} \ge 7$, $\texttt{reply.mate} = 0$, and $S_{\mathrm{reply}} \ge \texttt{OMEGA\_REPLY\_CONFIRM\_SCORE} = 450\text{ cp}$. When triggered, \textsc{Omega-GPU} computes an extra confirmation window drawing from the Fischer clock reserve:
+\begin{equation}\label{eq:bank_extension}
+    \Delta T_{\mathrm{confirm}} = \min\!\Big(T_{\mathrm{cap}} - t_{\mathrm{ref}},\; \max\!\big(\min(T_{\mathrm{conf}}, 0.75\, T_{\mathrm{soft},0}),\; \mathbb{I}[\texttt{cpu.mate}=0]\cdot W_{\mathrm{bank}}\big)\Big),
+\end{equation}
+where $T_{\mathrm{conf}} = \texttt{OMEGA\_REPLY\_CONFIRM\_MS} = 120\text{ ms}$, $W_{\mathrm{bank}} = \min(700\text{ ms}, \texttt{OMEGA\_REPLY\_BANK\_FRACTION} \cdot T_{\mathrm{hard}})$ with $\texttt{OMEGA\_REPLY\_BANK\_FRACTION} = 0.14$ whenever $T_{\mathrm{hard}} > 4\, T_{\mathrm{soft},0}$ (and $0$ otherwise), and $T_{\mathrm{cap}} = T_{\mathrm{hard}} - 65\text{ ms}$ if $T_{\mathrm{hard}} > 2.5\, T_{\mathrm{soft},0}$ (else $T_{\mathrm{soft}} - 8\text{ ms}$). Even if the deepest finite PV triggering the alarm arrives alongside the final coordinate after \texttt{STOP}, \textsc{Omega-GPU} immediately re-opens $h \oplus [a^*]$ (\texttt{replyRestarts}) against Shield's warm transposition table. Only if Shield proves an exact opponent forced mate ($\texttt{reply.mate} > 0$, \texttt{+M}) does \textsc{Omega-GPU} latch $\texttt{veto} \leftarrow a^*$, immediately pruning $a^*$ from PUCT selection and candidate ranking (\texttt{tier1\_veto}) and, when $t + 55\text{ ms} < T_{\mathrm{soft}}$, resuming a \texttt{YXBLOCK}-restricted root search over surviving moves. Complementing Shield, a deterministic post-search sweep tests the ordered surviving candidates $[a_{\mathrm{sel}}, a_{\mathrm{cpu}}, \dots]$ with bounded VCT refutation probes (\texttt{OMEGA\_CANDIDATE\_TACTICS\_MS} $= 1.2\text{ ms}$ per candidate, \texttt{OMEGA\_VCT\_NODES} $= 1{,}600$, total cap $3.6\text{ ms}$), certifying any refuted child as $\ell = u = +1$ in \texttt{ProofDag} (\texttt{forcing\_veto}).
+
+\ifnum\value{algorithm}<1\setcounter{algorithm}{1}\fi
+\begin{algorithm}[t]
+\caption{Intra-Turn Asynchronous GPU--CPU Co-Search and Tier-1 Refutation Veto}\label{alg:cosearch_veto}
+\begin{algorithmic}[1]
+\Require Root history $h$, resident MCTS root $s_0$ ($\gamma = 1.0$ reused), budgets $(T_{\mathrm{soft}}, T_{\mathrm{hard}})$, profile $\Theta$ (Table~\ref{tab:apex_hyperparams})
+\Ensure Selected legal move $a_{\mathrm{out}}$ and termination certificate \texttt{reason}, strictly before $T_{\mathrm{hard}}$
+\State Run bounded root exact probe (\texttt{F17/F22/F31}, \texttt{gh\_probe}, VCF, $\le \min(5\text{ ms}, 0.10\,T_{\mathrm{soft}})$) and $0.36\text{ ms}$ root VCT check
+\If{$\ell(s_0) = u(s_0)$ \textbf{or} $|\mathcal{A}_{\mathrm{adm}}(s_0)| \le 1$ \textbf{or} $T_{\mathrm{hard}} - t < 55\text{ ms}$} \Return certified witness or legal fallback \EndIf
+\State Project promoted root logits via \texttt{RootMix9} if unmixed; initialize $a_{\mathrm{veto}} \leftarrow \bot$, \texttt{fused} $\leftarrow \text{false}$, twin GPU flights $\mathcal{F}_{0,1}$
+\State Launch non-blocking Shield root search on cores \texttt{0x00FF}: $\texttt{Shield.start}(h, \lfloor 1.4\, T_{\mathrm{soft}} \rfloor)$
+\While{$\ell(s_0) < u(s_0)$ \textbf{and} $t < T_{\mathrm{soft}}$ \textbf{and} $t + 48\text{ ms} < T_{\mathrm{hard}}$ \textbf{and not} \texttt{interrupted}}
+    \State Dispatch/collect asynchronous snapshot DF-PN/VCT check ($\le 16\text{ ms}$) if budget and check quota ($<5$) permit
+    \State Poll pipe telemetry $(\texttt{cpu}, \texttt{prior}_6, \texttt{reply}) \leftarrow \texttt{Shield.poll}()$ without blocking
+    \If{$\texttt{cpu.mate} > 0$ on viable $a_{\mathrm{cpu}} \neq a_{\mathrm{veto}}$ \textbf{and} $u(s_0) = +1$} \textbf{break} \Comment{Instant \texttt{cpu\_mate} capture} \EndIf
+    \If{\textbf{not} \texttt{fused} \textbf{and} $s_0.\texttt{expanded}$ \textbf{and} $\texttt{prior}_6.\texttt{depth} = 6$} fuse root $\tilde{P}$ via Eq.~\eqref{eq:f20_kl_pool} ($\alpha_{\mathrm{cpu}} = 0.23$) \EndIf
+    \State $a^* \leftarrow \operatorname{Leader}(s_0, \tilde{P}, a_{\mathrm{veto}})$
+    \If{in Phase~1 \textbf{and} $t \ge t_{\mathrm{arm}}$ (Eq.~\eqref{eq:arm_handoff}) \textbf{and} $a^* \neq a_{\mathrm{cpu}}$}
+        \State Issue preemptive $\texttt{Shield.requestStop}()$; once idle at $t \ge 0.60\, T_{\mathrm{soft}}$:
+        \State \quad \textbf{if} $a^* \neq a_{\mathrm{cpu}}$ \textbf{then} enter Phase~2 via $\texttt{Shield.start}(h \oplus [a^*], W_0)$ \textbf{else} resume root $\texttt{Shield.start}(h)$
+    \ElsIf{in Phase~2 on $h \oplus [a_{\mathrm{probe}}]$}
+        \If{$\texttt{reply.mate} > 0$} $a_{\mathrm{veto}} \leftarrow a_{\mathrm{probe}}$; $\texttt{Shield.requestStop}()$ \Comment{Verified opponent mate} \EndIf
+        \If{$\texttt{reply.mate} = 0$ \textbf{and} $d_{\mathrm{reply}} \ge 7$ \textbf{and} $S_{\mathrm{reply}} \ge 450\text{ cp}$}
+            \State Extend confirmation limit by $\Delta T_{\mathrm{confirm}}$ (Eq.~\eqref{eq:bank_extension}); re-open $h \oplus [a_{\mathrm{probe}}]$ if post-\texttt{STOP}
+        \EndIf
+    \EndIf
+    \If{$t \ge 0.70\, T_{\mathrm{soft}}$ \textbf{and} Phase~1 clean \textbf{and} $d_{\mathrm{cpu}} \ge 8$ \textbf{and} $a^* = a_{\mathrm{cpu}}$ with $>78\%$ visits ($2\times$)} \textbf{break} \EndIf
+    \State Assemble next free GPU slot ($B=1$ root or $B=8$ leaf flight $\mathcal{F}_m$, coalescing $D_4$ duplicates via \texttt{Flight::share}):
+    \State \quad Select leaves via \texttt{pvFrontier} ($d \ge 10$, $\le 4$ plies) else PUCT; probe leaf tactics; check $32{,}768$-entry $D_4$ cache
+    \State \quad Submit async FP16 inference on \texttt{GPU.0} if $t + 42\text{ ms} < T_{\mathrm{hard}}$; consume completed flight and backup \texttt{ProofDag}
+\EndWhile
+\State Drain/cancel GPU flights ($\le \min(T_{\mathrm{hard}}-15\text{ ms}, T_{\mathrm{soft}}+32\text{ ms})$); call $\texttt{Shield.stop}(\min(T_{\mathrm{hard}}-7\text{ ms}, t+22\text{ ms}))$
+\State \quad \textbf{if} Shield exceeds stop deadline \textbf{then} freeze child threads via \texttt{PssCaptureSnapshot} + \texttt{SuspendThread}
+\State Arbitrate move: exact proof / \texttt{cpu\_mate} / nonloss $\succ$ \texttt{tier1\_veto} ($a_{\mathrm{veto}} \neq \bot$) $\succ$ \texttt{cpu\_advantage} ($\ge 650\text{ cp}, d \ge 12$) $\succ$ \texttt{cpu\_near\_tie} ($\Delta V \le 0.12$) $\succ$ MCTS leader $a^*$
+\State Run $1.2\text{ ms}$ post-search VCT refutation checks on top surviving candidates (\texttt{forcing\_veto}) \textbf{if} $t < T_{\mathrm{hard}} - 6\text{ ms}$
+\State Advance resident root with $\gamma = 1.0$ subtree inheritance; \Return $a_{\mathrm{out}}, \texttt{reason}$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Zero-Discount Subtree Persistence, \ifdefined\texorpdfstring\texorpdfstring{$D_4$}{D4}\else $D_4$\fi\ Neural Cache, and Twin-Flight GPU Pipeline}\label{subsec:pipeline_realtime}
+
+High-throughput tactical shielding must be matched by maximal sample efficiency on the GPU side and hard real-time execution guarantees. \textsc{Omega-GPU} achieves this through four tightly integrated systems mechanisms.
+
+\paragraph{Zero-Discount Subtree Persistence ($\gamma = 1.0$) and Deferred \texttt{RootMix9} Promotion}
+Upon committing its move or receiving the opponent's \texttt{TURN} / \texttt{BOARD} update, \texttt{Search::extend} and \texttt{Search::advance} detach the corresponding child subtree and promote it directly to the new root with discount factor $\gamma = 1.0$---preserving $100\%$ of accumulated visit counts $N$, empirical value sums $W$, minimax bounds $[\ell, u]$, and resident \texttt{ProofDag} transpositions across the entire game. Because internal nodes are expanded using raw \texttt{B24} policy logits whereas the root employs the \texttt{RootMix9} specialist mixer (\texttt{OMEGA\_ROOT\_MIX9=1}), each expanded edge caches its unprojected \texttt{rawLogit}; upon promotion to the root, \texttt{projectPromotedRoot} reconstructs the canonical logit vector and applies \texttt{RootMix9} in place ($\sim\text{microseconds}$ on CPU) without re-evaluating the root on the GPU.
+
+\paragraph{Dual-$D_4$ Canonicalization, $32{,}768$-Entry Neural Cache, and Cross-Flight Coalescing}
+Every tree node incrementally updates eight $64$-bit Zobrist hashes across the dihedral symmetry group $D_4$ of the $15 \times 15$ board ($4$ rotations $\times$ $2$ reflections) \cite{wu2019accelerating}. Two distinct canonical symmetries are maintained per node: \texttt{proofSym} minimizes the pure stone-configuration hash so \texttt{ProofDag} unifies exact WDL bounds across both move-order transpositions and $D_4$ symmetries, whereas \texttt{sym} minimizes the full neural feature hash (incorporating canonicalized last-move coordinates, rule encoding, and ply parity). Neural evaluations are memoized in a persistent $32{,}768$-entry (\texttt{OMEGA\_CACHE}) direct-mapped $D_4$-canonical hash table verified by exact cell-by-cell canonical matching (\texttt{Cached::matches}). Furthermore, while virtual loss \cite{chaslot2008parallel} (\texttt{reserve}, \texttt{cpuct} $= 1.35$, \texttt{fpu} $= 0.20$) diversifies tree trajectories, symmetric or transposed leaves frequently collide in narrow tactical trees. Before encoding any leaf into an input tensor row, \texttt{Flight::share} checks canonical input equivalence against all leaves already queued in \emph{both} the active building flight and any concurrent in-flight GPU batch; duplicate leaves are registered as zero-cost \texttt{aliases} and receive fanned-out value/policy delivery upon batch completion.
+
+\paragraph{Twin-Flight Asynchronous GPU Pipeline and Hardware Throughput}
+\textsc{Omega-GPU} compiles two static-shape OpenVINO FP16 kernels on Intel Arc B390 (\texttt{GPU.0}, OpenVINO 2026.4.1) for the champion \texttt{v3 FP16} rotary-attention network (\texttt{b24\_rotary.onnx}, inputs $[B, 22, 15, 15]$ spatial and $[B, 39]$ global): a $B=1$ kernel dedicated to zero-padding cold-root expansion, and a twin-request $B=8$ kernel (\texttt{OMEGA\_BATCH=8}, \texttt{OMEGA\_GPU\_STREAMS=1}, two pre-bound host-memory \texttt{Slot} requests). While Flight~$\mathcal{F}_0$ executes asynchronously via \texttt{ov\_infer\_request\_start\_async}, the \texttt{0x0F00} controller overlaps PUCT selection, local threat probing (\texttt{rootWork} $= 1{,}200$, \texttt{leafWork} $= 72$, \texttt{inputVcf} $= 72$), $D_4$ cache lookups, and Shield pipe polling to populate Flight~$\mathcal{F}_1$. In controlled hardware benchmarks across $80$ canonical positions on Intel Arc B390, \texttt{v3 FP16} achieves $863.16\text{ evals/s}$ at single-flight $B=8$ ($p_{50} = 8.948\text{ ms}$, $p_{95} = 9.992\text{ ms}$) and **$887.75\text{ evals/s}$** under twin-flight $2 \times B=8$ ($p_{50} = 17.558\text{ ms}$, $p_{95} = 19.721\text{ ms}$), outperforming fused-graph alternatives (\texttt{F66}: $664.00\text{ evals/s}$; \texttt{F74-Strict}: $676.87\text{ evals/s}$; \texttt{F74-Exact}: $673.68\text{ evals/s}$) by **$28.1\%$** ($B=8$) and **$31.2\%$** ($2 \times B=8$) while maintaining $80/80$ Top-1 agreement with FP32 reference outputs ($\max |\Delta \text{WDL}| = 0.003670$, $\max |\Delta \text{policy}| = 0.003688$).
+
+\paragraph{GPU--CPU Consensus Early Stopping and \texttt{PssCaptureSnapshot} Zero-Timeout Guarantee}
+When positions are tactically unambiguous, \textsc{Omega-GPU} banks clock time via cross-architecture consensus: once $t \ge 0.70\, T_{\mathrm{soft}}$ (\texttt{agreementAt} $= 0.70$) during an uncontested Phase~1 ($d_{\mathrm{cpu}} \ge 8$), if the MCTS leader matches $a_{\mathrm{cpu}}$ and commands strictly over $78\%$ of root visits across two consecutive checks spaced $24$ visits apart, search terminates early (\texttt{agreement}). Finally, to guarantee \emph{strictly zero clock forfeits}, every subsystem enforces hard guardbands relative to $T_{\mathrm{hard}}$: loop iteration ceases at $T_{\mathrm{hard}} - 48\text{ ms}$, new GPU batch submission ceases at $T_{\mathrm{hard}} - 42\text{ ms}$, overdue OpenVINO requests are cancelled at $T_{\mathrm{hard}} - 15\text{ ms}$ (\texttt{ov\_infer\_request\_cancel}) and reclaimed before returning, and Shield is commanded to stop with deadline $T_{\mathrm{hard}} - 7\text{ ms}$ (capped at $+22\text{ ms}$). If all $8$ alpha-beta threads fail to reach an idle synchronization point by that deadline, terminating the child process would forfeit its warm $8{,}192\text{ KiB}$ transposition table, whereas waiting would forfeit the game on time. Instead, \texttt{pauseLateSearch} invokes the OS Process Snapshotting API (\texttt{PssCaptureSnapshot} with \texttt{PSS\_CAPTURE\_THREADS}) to enumerate and instantaneously freeze every worker thread in kernel space via \texttt{SuspendThread} ($<1\text{ ms}$ overhead). Zero CPU cycles leak during the opponent's thinking time, the move is emitted safely ahead of $T_{\mathrm{hard}}$, and \texttt{finishDeferred} seamlessly unfreezes (\texttt{ResumeThread}) and drains the intact Shield process at the start of the subsequent turn. Table~\ref{tab:apex_hyperparams} summarizes the complete frozen production configuration in \texttt{apex\_profile.cfg}.
+
+\begin{table*}[t]
+\centering
+\caption{Frozen production hyperparameters in \texttt{apex\_profile.cfg} and coupled hardware/runtime invariants of \textsc{Omega-GPU v5}.}\label{tab:apex_hyperparams}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}llrl@{}}
+\toprule
+\textbf{Subsystem} & \textbf{Parameter / Invariant} & \textbf{Value} & \textbf{Operational Role in Co-Design} \\
+\midrule
+GPU Pipeline, Cache & \texttt{OMEGA\_BATCH} & $8$ & Static FP16 leaf batch width $B$ ($2 \times B=8$ twin flights + $B=1$ root slot) \\
+\& Tree Dynamics & \texttt{OMEGA\_GPU\_STREAMS} & $1$ & OpenVINO execution streams on \texttt{GPU.0} ($887.75\text{ evals/s}$ at $2 \times B=8$) \\
+ & \texttt{OMEGA\_CACHE} & $32{,}768$ & Resident $D_4$-canonical neural evaluation table entries ($\gamma = 1.0$ subtree reuse) \\
+ & \texttt{OMEGA\_CPUCT} / \texttt{OMEGA\_ALPHA} & $1.35$ / $0.20$ & PUCT exploration constant and \texttt{F27} mean--minimax blend weight $\alpha_{\mathrm{mm}}$ \\
+ & \texttt{OMEGA\_SUPPORT\_FRACTION} & $0.20$ & Root ranking visit-support floor ratio $\beta_{\mathrm{sup}}$ ($\lceil 0.20\, N_{\max} \rceil$) \\
+ & \texttt{OMEGA\_ROOT\_MIX9} / \texttt{ORBIT} & $0$ / $0$ & Disable root \texttt{Mix9} PoE \& root orbit in frozen championship profile (runtime toggleable) \\
+\midrule
+Prior Fusion (\texttt{F20}) & \texttt{OMEGA\_SHIELD} & $1$ & Enable asynchronous $8$-thread AVX2 \textsc{Rapfi-plus v4} tactical co-processor \\
+\& PV Anchoring & \texttt{OMEGA\_CPU\_PRIOR} & $0.23$ & Root KL-projection weight $\alpha_{\mathrm{cpu}}$ for depth-$6$ Shield prior ($c_{i_{\mathrm{pv}}}=0.90$) \\
+ & \texttt{OMEGA\_PV\_ANCHOR\_PLIES} & $4$ & Max Shield PV plies ($d_{\mathrm{cpu}} \ge 10$) anchored into unexpanded MCTS frontier \\
+ & \texttt{OMEGA\_F50\_ORDER} & $0$ & Disable GPU-to-CPU policy move-ordering pipe injection in frozen profile \\
+ & \texttt{OMEGA\_STD\_DRAW\_CONTEMPT} & $0.0$ & Zero draw-contempt distortion; preserve calibrated zero-sum WDL backups \\
+\midrule
+Two-Phase Handoff & \texttt{OMEGA\_REPLY\_AT} & $0.60$ & Intra-turn fraction $\rho_{\mathrm{reply}}$ for Phase-2 child opponent-refutation handoff \\
+\& Tier-1 Mate Veto & \texttt{OMEGA\_REPLY\_CONFIRM\_SCORE} & $450$ & Opponent centipawn danger alarm threshold ($d_{\mathrm{reply}} \ge 7$) for mate confirmation \\
+ & \texttt{OMEGA\_REPLY\_CONFIRM\_MS} & $120$ & Ordinary confirmation extension budget (ms) to verify forced mate \texttt{+M} \\
+ & \texttt{OMEGA\_REPLY\_BANK\_FRACTION} & $0.14$ & Max fraction of $T_{\mathrm{hard}}$ drawn from Fischer bank ($T_{\mathrm{hard}} > 4 T_{\mathrm{soft},0}$, cap $700\text{ ms}$) \\
+ & \texttt{OMEGA\_ADVANTAGE\_SCORE} & $650$ & Root CPU advantage override threshold (cp) when $d_{\mathrm{cpu}} \ge 12$ and unvetoed \\
+ & \texttt{OMEGA\_ADVICE\_MARGIN} & $0.12$ & Max blended root value gap $\Delta V_{\mathrm{edge}}$ for \texttt{cpu\_near\_tie} override ($d_{\mathrm{cpu}} \ge 12$) \\
+\midrule
+Exact Solvers \& & \texttt{OMEGA\_ROOT\_WORK} / \texttt{LEAF\_WORK} & $1{,}200$ / $72$ & Local threat/foul probe work budgets at root ($d=15$) and internal leaves ($d=7$) \\
+Post-Search Checks & \texttt{OMEGA\_INPUT\_VCF} & $72$ & Per-leaf VCF feature extraction \& zone restriction budget \\
+ & \texttt{OMEGA\_ROOT\_TACTICS\_MS} & $0.36$ & Pre-MCTS root VCT win-check time budget (ms) \\
+ & \texttt{OMEGA\_CANDIDATE\_TACTICS\_MS} & $1.2$ & Post-search per-candidate VCT refutation check budget (\texttt{forcing\_veto}, $1{,}600$ nodes) \\
+ & \texttt{OMEGA\_PARALLEL\_DFPN} / \texttt{VCT\_MS} & $1$ / $16$ & Enable async snapshot DF-PN/VCT worker ($16\text{ ms}$ slice, $\le 5$ checks, \texttt{VCT\_NODES}$=1{,}600$) \\
+\midrule
+Clock Scheduling \& & \texttt{OMEGA\_FRONTLOAD} / \texttt{TIME\_SCALE} & $1$ / $1.0$ & Frontload Fischer bank across plies $<55$; nominal soft-budget multiplier \\
+Topology Invariants & \textit{Core Affinity Masks} & \texttt{0x0F00} / \texttt{0x00FF} & Disjoint pinning: GPU/MCTS owner (cores $8$--$11$) vs.\ $8$-thread Shield (cores $0$--$7$) \\
+ & \textit{Shield TT \& Pipe Buffers} & $8{,}192\text{ KiB}$ / $64\text{ KiB}$ & Resident alpha-beta hash table and non-blocking anonymous IPC ring buffers \\
+ & \textit{Consensus \& Deadline Guard} & $0.70$ / \texttt{PssSnapshot} & Early stop at $0.70\, T_{\mathrm{soft}}$ ($>78\%$ visits $\times 2$); OS thread freeze at $T_{\mathrm{hard}} - 7\text{ ms}$ \\
+\bottomrule
+\end{tabular}
+\end{table*}

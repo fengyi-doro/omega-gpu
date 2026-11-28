@@ -1,0 +1,111 @@
+{
+  "stats": {
+    "total": {
+      "n": 100,
+      "w": 85,
+      "d": 14,
+      "l": 1,
+      "win": 0.85,
+      "score": 0.92,
+      "elo": 424.27913614144484,
+      "mothers": 44,
+      "win_ci": [
+        0.7879119318181819,
+        0.9091666666666667
+      ],
+      "score_ci": [
+        0.8853846153846154,
+        0.9503846153846154
+      ],
+      "elo_ci": [
+        355.15562208700715,
+        512.9132140411322
+      ],
+      "los": 1.0
+    },
+    "Standard": {
+      "n": 50,
+      "w": 38,
+      "d": 11,
+      "l": 1,
+      "win": 0.76,
+      "score": 0.87,
+      "elo": 330.2303601247127,
+      "mothers": 25,
+      "win_ci": [
+        0.66,
+        0.86
+      ],
+      "score_ci": [
+        0.81,
+        0.92
+      ],
+      "elo_ci": [
+        251.89256717032836,
+        424.27913614144484
+      ],
+      "los": 1.0
+    },
+    "Renju": {
+      "n": 50,
+      "w": 47,
+      "d": 3,
+      "l": 0,
+      "win": 0.94,
+      "score": 0.97,
+      "elo": 603.8601918186329,
+      "mothers": 19,
+      "win_ci": [
+        0.8636363636363636,
+        1.0
+      ],
+      "score_ci": [
+        0.9318181818181818,
+        1.0
+      ],
+      "elo_ci": [
+        454.26504080002906,
+        "+inf"
+      ],
+      "los": 1.0
+    }
+  },
+  "audit": {
+    "games": 100,
+    "pairs": 50,
+    "timed_turns": 8822,
+    "board_moves_replayed": 8822,
+    "hard_flags": 0,
+    "illegal_moves": 0,
+    "referee_mismatches": 0,
+    "json_psq_mismatches": 0,
+    "min_unused_bank_ns": 108527100,
+    "longest_move_ns": 1080559600,
+    "rule_fixtures": [
+      "standard_five",
+      "standard_overline",
+      "white_overline",
+      "black_overline",
+      "exact_five_priority",
+      "two_threes",
+      "two_fours",
+      "two_collinear_fours",
+      "two_ends_of_one_four",
+      "recursive_false_three",
+      "recursive_true_three"
+    ],
+    "plan_sha256": "40212d82b9bd278eeed474cad2c26424ec46ee3c9f0c0f9f3bad5f7ec7c0a3c2",
+    "book_sha256": "f50256fa9a7b615fef9c08a7fba9e38f7268ec9cac846816c95c7682dfcd297f",
+    "max_simultaneous_pairs": 1,
+    "verified_sha256": {
+      "omega": "83fda5cbadd0cbf598d1bc09c69a2e8b561e56290e461abb49f82f69ec3171c1",
+      "orig": "4a7df75375d2a5993ea8f55457c16c237f0627c2c4326eed3837461f5de22462",
+      "model": "10240d3b4547bd052a38fed7584bc48e3ca724755791afdd9b08415a8d8a351b",
+      "shield": "f4e3d1a001fd9d43946502e8b7abeb1ca0e9c7d65c517241c95b18b02834e14e"
+    },
+    "verified_orig_runtime_files": 7
+  },
+  "passed": false,
+  "seal_sha256": "7165661dd3c8b8acfcdc4d768b97f4806b3a0d9f2629bc3a5ff78d828229a769",
+  "completed_utc": "2026-11-27T01:34:41.976556+00:00"
+}

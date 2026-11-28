@@ -1,0 +1,64 @@
+% =============================================================================
+% Omega-GPU — Official Elsevier Submission Manuscript (elsarticle)
+% Target Venues: Neural Networks / Applied Soft Computing / Information Sciences
+%                / Knowledge-Based Systems / Expert Systems with Applications
+% Compile on Overleaf with: pdfLaTeX (BibTeX)
+% =============================================================================
+\documentclass[preprint,12pt,number]{elsarticle}
+% Note: For author-year citations (e.g., ESWA), switch to:
+%       \documentclass[preprint,12pt,authoryear]{elsarticle}
+%       and change \bibliographystyle{elsarticle-num} to \bibliographystyle{elsarticle-harv}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsfonts,amsthm}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[colorlinks=true,linkcolor=blue!70!black,citecolor=blue!70!black,urlcolor=blue!70!black]{hyperref}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{definition}{Definition}
+
+\journal{Knowledge-Based Systems}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Omega-GPU: Unifying Proof-DAG Neural MCTS and Asynchronous Alpha-Beta Tactical Shielding for Gomoku and Renju}
+
+\author[inst1]{Zhihao Shi\corref{cor1}}
+\cortext[cor1]{Corresponding author.}
+\ead{2702230115@ahstu.edu.cn}
+
+\affiliation[inst1]{
+  organization={School of Information and Network Engineering, Anhui Science and Technology University},
+  city={Bengbu},
+  postcode={233000},
+  country={China}
+}
+
+\input{sections/00_abstract}
+
+\end{frontmatter}
+
+\input{sections/01_introduction}
+\input{sections/02_related_work}
+\input{sections/03_methodology_proof_mcts}
+\input{sections/04_heterogeneous_shield_systems}
+\input{sections/05_experiments_and_ablations}
+\input{sections/06_discussion_conclusion}
+\input{sections/07_declarations}
+
+\bibliographystyle{elsarticle-num}
+\bibliography{references}
+
+\end{document}

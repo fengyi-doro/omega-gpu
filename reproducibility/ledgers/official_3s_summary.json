@@ -1,0 +1,111 @@
+{
+  "stats": {
+    "total": {
+      "n": 100,
+      "w": 86,
+      "d": 12,
+      "l": 2,
+      "win": 0.86,
+      "score": 0.92,
+      "elo": 424.27913614144484,
+      "mothers": 44,
+      "win_ci": [
+        0.7973913043478261,
+        0.9199999999999999
+      ],
+      "score_ci": [
+        0.88,
+        0.9550000000000001
+      ],
+      "elo_ci": [
+        346.1205704410175,
+        530.7163431233613
+      ],
+      "los": 1.0
+    },
+    "Standard": {
+      "n": 50,
+      "w": 38,
+      "d": 12,
+      "l": 0,
+      "win": 0.76,
+      "score": 0.88,
+      "elo": 346.1205704410175,
+      "mothers": 25,
+      "win_ci": [
+        0.64,
+        0.86
+      ],
+      "score_ci": [
+        0.82,
+        0.93
+      ],
+      "elo_ci": [
+        263.4165389121642,
+        449.3539634158714
+      ],
+      "los": 1.0
+    },
+    "Renju": {
+      "n": 50,
+      "w": 48,
+      "d": 0,
+      "l": 2,
+      "win": 0.96,
+      "score": 0.96,
+      "elo": 552.0844966846423,
+      "mothers": 19,
+      "win_ci": [
+        0.9,
+        1.0
+      ],
+      "score_ci": [
+        0.9,
+        1.0
+      ],
+      "elo_ci": [
+        381.69700377572997,
+        "+inf"
+      ],
+      "los": 1.0
+    }
+  },
+  "audit": {
+    "games": 100,
+    "pairs": 50,
+    "timed_turns": 8808,
+    "board_moves_replayed": 8808,
+    "hard_flags": 0,
+    "illegal_moves": 0,
+    "referee_mismatches": 0,
+    "json_psq_mismatches": 0,
+    "min_unused_bank_ns": 69572900,
+    "longest_move_ns": 578542700,
+    "rule_fixtures": [
+      "standard_five",
+      "standard_overline",
+      "white_overline",
+      "black_overline",
+      "exact_five_priority",
+      "two_threes",
+      "two_fours",
+      "two_collinear_fours",
+      "two_ends_of_one_four",
+      "recursive_false_three",
+      "recursive_true_three"
+    ],
+    "plan_sha256": "40212d82b9bd278eeed474cad2c26424ec46ee3c9f0c0f9f3bad5f7ec7c0a3c2",
+    "book_sha256": "f50256fa9a7b615fef9c08a7fba9e38f7268ec9cac846816c95c7682dfcd297f",
+    "max_simultaneous_pairs": 1,
+    "verified_sha256": {
+      "omega": "83fda5cbadd0cbf598d1bc09c69a2e8b561e56290e461abb49f82f69ec3171c1",
+      "orig": "4a7df75375d2a5993ea8f55457c16c237f0627c2c4326eed3837461f5de22462",
+      "model": "10240d3b4547bd052a38fed7584bc48e3ca724755791afdd9b08415a8d8a351b",
+      "shield": "f4e3d1a001fd9d43946502e8b7abeb1ca0e9c7d65c517241c95b18b02834e14e"
+    },
+    "verified_orig_runtime_files": 7
+  },
+  "passed": false,
+  "seal_sha256": "cab8e88bd28692f4fa92fd537d1ee50179b8fa3dd2a53f6cc307327032b43196",
+  "completed_utc": "2026-11-27T01:53:41.130979+00:00"
+}

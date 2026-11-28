@@ -1,0 +1,19 @@
+% =============================================================================
+% 00_abstract.tex — Research Highlights, Abstract, and Keywords
+% Compatible with Elsevier elsarticle (main.tex) and arXiv article (main_arxiv.tex)
+% =============================================================================
+\begin{highlights}
+\item Unifies D4-canonical Proof-DAG neural MCTS with an async alpha-beta shield.
+\item KL prior projection, PV anchoring, and 60\% mate veto stop horizon blunders.
+\item Zero false prunings or certificates verified over 42.5M tactical replies.
+\item Scores 92.00\% (+424.3 Elo) vs Rapfi and 93.75\% (21W-3D-0L) on reserve book.
+\item Matches or beats KataGomo B24 under fair Fischer clocks on edge/cloud GPUs.
+\end{highlights}
+
+\begin{abstract}
+Tactical connection games---specifically $15\times 15$ Standard exact-five Gomoku and Renju with recursive $3\text{--}3$, $4\text{--}4$, and overline fouls---expose a fundamental failure mode in modern game artificial intelligence. Pure CPU alpha-beta solvers equipped with Efficiently Updatable Neural Networks (NNUE), exemplified by \texttt{Rapfi}, resolve narrow forcing sequences at tens of millions of nodes per second yet suffer from severe strategic horizon blindness. Conversely, pure GPU neural Monte Carlo Tree Search (MCTS), exemplified by \texttt{KataGomo}, captures global spatial geometry yet suffers from single-branch tactical blind spots (``soft-mean dilution'') and clock exhaustion under rapid Fischer increments. We present \texttt{Omega-GPU}, a neuro-symbolic search architecture unifying dihedral ($D_4$)-canonicalized exact \texttt{ProofDag} neural MCTS on GPU---featuring lossless $\gamma=1.0$ subtree persistence and static implicit minimax backup---with an asynchronous multi-core alpha-beta tactical shield. Across a lock-free heterogeneous CPU--GPU pipeline, concurrent alpha-beta search shapes neural exploration via Kullback--Leibler (KL) prior projection and principal-variation (PV) frontier anchoring, while reserving a 60\%-budget opponent-refutation probe to execute Tier-1 mate vetoes against unproved blunders. Native verification across 5,124 board states, 42,503,988 defensive replies, and 9,395 Renju endgames confirms zero false prunings or certificates. Against championship NNUE engine \texttt{Rapfi}, \texttt{Omega-GPU} achieves \texttt{86W-12D-2L} (\texttt{official\_3s}) and \texttt{85W-14D-1L} (\texttt{official\_5s}) for a 92.00\% score rate ($+424.3$ Elo) with zero timeouts, and reaches \texttt{21W-3D-0L} (87.50\% win rate, 93.75\% score; \texttt{8W-0D-0L} in Renju) on a disjoint reserve book. Against 24-block Transformer-ResNet \texttt{KataGomo}, \texttt{Omega-GPU} scores 53.1\% on matched edge Intel Arc B390 hardware and remains undefeated at 78.1\% (\texttt{9W-7D-0L} pass-draw; \texttt{16W-0D-0L} strict coordinate, zero timeouts across all 16/16 games) under fair Fischer clocks on cloud NVIDIA L4 GPUs. Pre-registered ablations further falsify spatial token merging, synchronous early-exit routing, and non-zero draw contempt in sudden-death tactical domains. Source code, verification referees, and full experimental ledgers are publicly archived at \url{https://github.com/fengyi-doro/omega-gpu}.
+\end{abstract}
+
+\begin{keyword}
+Neuro-symbolic AI \sep Monte Carlo Tree Search \sep Proof-DAG search \sep Alpha-beta tactical shielding \sep Heterogeneous CPU--GPU co-design \sep Gomoku and Renju
+\end{keyword}
