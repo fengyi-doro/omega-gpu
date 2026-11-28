@@ -40,6 +40,7 @@ Table~\ref{tab:vs_rapfi} and Fig.~\ref{fig:rapfi_gpu} present the head-to-head p
 \label{tab:vs_rapfi}
 \small
 \setlength{\tabcolsep}{4.5pt}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{llccccccc}
 \toprule
 Series \& Fischer Clock & Rule ($M$) & $N$ & $W\text{--}D\text{--}L$ & Real Winrate [95\% CI] & Score Rate [95\% CI] & $\Delta$Elo [95\% CI] & Throughput & Flags \\
@@ -64,7 +65,8 @@ Series \& Fischer Clock & Rule ($M$) & $N$ & $W\text{--}D\text{--}L$ & Real Winr
 \multicolumn{9}{l}{\footnotesize $M$: distinct $(\text{rule}, \text{mother})$ clusters; Flags: sum of clock timeouts and illegal moves ($\text{LOS} > 99.99\%$ across all 100-game rows).}\\
 \multicolumn{9}{l}{\footnotesize \textsuperscript{$\dagger$}Pooled across three disjoint 100-game holdout books (\texttt{balanced\_official\_100}, \texttt{f46\_v2}, \texttt{f46\_v3}) at $2\text{s}+80\text{ms}$, $3\text{s}+100\text{ms}$, and $5\text{s}+150\text{ms}$ ($54{,}344$ plies).}\\
 \multicolumn{9}{l}{\footnotesize \textsuperscript{$\ddagger$}Includes $3$ external clock flags during OS power-state transitions prior to process power-request pinning and $1$ Renju foul by baseline \texttt{Rapfi} (\texttt{R1016-1}, ply 199).}
-\end{tabular}
+\end{tabular}%
+}
 \end{table*}
 
 Under the fast $3.0\text{~s} + 0.10\text{~s/move}$ tournament clock (\texttt{official\_3s}, $8{,}808$ timed plies, minimum unused clock bank $69.57\text{~ms}$, zero timeouts), \texttt{Omega-GPU} achieves $86\text{W}\text{--}12\text{D}\text{--}2\text{L}$, corresponding to an $86.00\%$ real winrate ($95\%$ CI $[79.74\%, 92.00\%]$) and a $92.00\%$ score rate ($[88.00\%, 95.50\%]$, $+424.3\text{~Elo}$, $\text{LOS} > 99.99\%$). Throughout this run, the Arc B390 GPU completed $392{,}276$ new neural evaluations alongside $71{,}483$ $D_4$ symmetry cache hits, sustaining an effective in-game evaluation rate of $946.3\text{~evals/s}$ across \texttt{Omega-GPU}'s total elapsed clock. Scaling the budget by $1.67\times$ to $5.0\text{~s} + 0.15\text{~s/move}$ (\texttt{official\_5s}, $8{,}822$ timed plies, minimum unused bank $108.53\text{~ms}$, $514{,}408$ new evaluations plus $96{,}087$ cache hits at $819.3\text{~evals/s}$) yields a virtually identical $92.00\%$ score rate ($85\text{W}\text{--}14\text{D}\text{--}1\text{L}$, $+424.3\text{~Elo}$ $[+355.2, +512.9]$), cutting total defeats in half to a single game out of $100$. To verify that this dominance does not reflect implicit overfitting to the primary championship suite, we evaluated the frozen \texttt{v5\_base} configuration on the strictly disjoint 24-game reserve suite (\texttt{gate\_reserve}): \texttt{Omega-GPU} went undefeated at $21\text{W}\text{--}3\text{D}\text{--}0\text{L}$ ($87.50\%$ real winrate, $93.75\%$ score rate, zero timeouts), including a clean $8\text{--}0\text{--}0$ sweep in Renju. Across the broader six-round longitudinal audit spanning three mutually disjoint 100-game books and three time controls ($54{,}344$ timed turns), \texttt{Omega-GPU} recorded $486\text{W}\text{--}93\text{D}\text{--}21\text{L}$ ($81.00\%$ real winrate, $88.75\%$ score rate).
@@ -96,6 +98,7 @@ While defeating \texttt{Rapfi} validates the injection of global neural foresigh
 \label{tab:vs_katagomo}
 \small
 \setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{lllcccccc}
 \toprule
 Testbed \& Condition & Adjudication Convention & \texttt{KataGomo} Budget & $n/N$ & Total $W\text{--}D\text{--}L$ & Std.\ / Renju & Real Win\% & Score\% [95\% CI] & Timeouts \\
@@ -112,7 +115,8 @@ Testbed \& Condition & Adjudication Convention & \texttt{KataGomo} Budget & $n/N
 \quad \texttt{B\_fixed} ($5\text{s}+0.15\text{s}$)   & Strict Coordinate   & $1{,}800$ visits/ply & $16/16$ & $6\text{--}0\text{--}10$ & $3\text{--}0\text{--}5$ / $3\text{--}0\text{--}5$ & $37.5\%$  & $37.5\%$ $[0.0, 85.5]$           & $0$ \\
 \quad \texttt{B\_fixed} ($5\text{s}+0.15\text{s}$)   & 200-Ply / Pass-Draw & $1{,}800$ visits/ply & $16/16$ & $1\text{--}5\text{--}10$ & $1\text{--}2\text{--}5$ / $0\text{--}3\text{--}5$ & $6.25\%$  & $21.9\%$ $[0.0, 69.9]$           & $0$ \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table*}
 
 \paragraph{Local Intel Arc B390 Same-Card and Simulated Flagship Matchups.}
@@ -149,6 +153,7 @@ Figure~\ref{fig:reuse} and Table~\ref{tab:reuse_parity} quantify how lossless $\
 \label{tab:reuse_parity}
 \small
 \setlength{\tabcolsep}{5pt}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{lcccccc}
 \toprule
 \multicolumn{7}{l}{\textbf{Part A: Per-Turn Subtree Persistence Telemetry in Live \texttt{KataGomo} Matchups}} \\
@@ -166,7 +171,8 @@ NVIDIA L4 / ORT CUDA (\texttt{Omega} 2-head) & $636.44$          & $\mathbf{32/3
 NVIDIA L4 / ORT CUDA (\texttt{Kata} 5-head)  & $604.22$          & $\mathbf{32/32}$ & $0.001000$ & $\le 0.004686$ & $\mathbf{20/20}$ & $\mathbf{0.002685}$ \\
 \bottomrule
 \multicolumn{7}{l}{\footnotesize \textsuperscript{$\ast$}Maximum Arc \texttt{FP16}-vs-\texttt{FP32} WDL probability deviation across 64 development boards ($0.002437$ Standard, $0.003870$ Renju; $32/32$ Top-1 in each rule).}
-\end{tabular}
+\end{tabular}%
+}
 \end{table*}
 
 \paragraph{Cross-Backend Numerical Parity.}
@@ -178,6 +184,7 @@ To guarantee that experimental conclusions transfer faithfully across Intel Xe2 
 \label{tab:gpu_shootout}
 \small
 \setlength{\tabcolsep}{4.5pt}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{lcccccc}
 \toprule
 Candidate Graph & IR Nodes & CPU \texttt{B=8} Speedup & GPU \texttt{B=8} (ev/s) & GPU $2\times\texttt{B=8}$ (ev/s) & 80-Pos Top-1 & \texttt{wdl\_max\_abs} \\
@@ -187,7 +194,8 @@ Candidate Graph & IR Nodes & CPU \texttt{B=8} Speedup & GPU \texttt{B=8} (ev/s) 
 \texttt{F74-Strict} (Order-Preserving Fold)      & $1{,}228$    & $\mathbf{1.095\times}$ & $670.41$        & $676.87$          & $80/80$          & $0.006574$ \\
 \texttt{F74-Exact} (Full RMSNorm Fold)           & $1{,}228$    & $1.034\times$        & $673.75$          & $673.68$          & $80/80$          & $\mathbf{0.003392}$ \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 \paragraph{Hardware-Kernel Co-Design Shootout on Intel Arc B390 Xe2.}
@@ -203,6 +211,7 @@ In high-stakes game AI engineering, seemingly compelling algorithmic enhancement
 \label{tab:negative_results}
 \small
 \setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{p{3.0cm}p{3.4cm}p{3.9cm}p{4.1cm}l}
 \toprule
 Hypothesis / Module & Offline / Proxy Signal & Live / Strict-Gate Outcome & Root Mechanistic Failure Mode & Verdict \\
@@ -237,7 +246,8 @@ Hypothesis / Module & Offline / Proxy Signal & Live / Strict-Gate Outcome & Root
   & Manual fusion breaks OpenVINO XMX systolic pattern matching; discarded \texttt{B=8} root calls stall critical path 
   & Rejected (\texttt{ORBIT=0}) \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table*}
 
 \paragraph{1. Cold-Root Versus Subtree-Persistent Prior Mismatch (\texttt{F62-RootMix9}).}

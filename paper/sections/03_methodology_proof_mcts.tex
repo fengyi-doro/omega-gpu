@@ -35,7 +35,7 @@ Black's legal action set in Renju is $\mathcal{L}(s) = \{p \in \mathcal{B}_0(s) 
 \paragraph{Tactical and Foul-Aware Neural Input Representation.}
 Following KataGo-style spatial--global conditioning \cite{wu2019accelerating}, each state $s$ is encoded under its canonical symmetry $\pi_{\mathrm{sym}(s)}$ into a spatial tensor $\mathbf{X}_{\mathrm{sp}} \in \mathbb{R}^{B \times 22 \times 15 \times 15}$ ($B \in \{1, 8\}$) and a global vector $\mathbf{x}_{\mathrm{gl}} \in \mathbb{R}^{B \times 39}$ for the \texttt{B24} backbone. Spatial planes encode the board mask (plane $0$), current-player stones (plane $1$), opponent stones (plane $2$), canonicalized last move $\pi_{\mathrm{sym}(s)}(a_{\mathrm{last}})$ (plane $6$, with $\mathbf{x}_{\mathrm{gl}}[1] = 1$), and—under Renju ($r = 2$, flagged by $\mathbf{x}_{\mathrm{gl}}[6] = 1$)—the exact Black forbidden-point mask $\mathbf{F}(s) = \{p \in \mathcal{B}_0(s) : \tau_{\mathrm{B}}(s, p) \notin \{\mathrm{Legal}, \mathrm{ExactFive}\}\}$ placed into plane $3 + \sigma(s)$. Crucially, \texttt{featureFouls} avoids duplicate recursive adjudication: whenever a Black node has already undergone unrestricted legal enumeration, $\mathbf{F}(s)$ is reconstructed in $O(1)$ bitset operations as $\mathcal{B}_0(s) \setminus \mathcal{L}(s)$, calling \texttt{omega\_fouls} only on White turns or mask-restricted Black nodes. Global features $\mathbf{x}_{\mathrm{gl}}$ encode rule indicators ($\mathbf{x}_{\mathrm{gl}}[3] = \mathbb{I}[r=1]$, $\mathbf{x}_{\mathrm{gl}}[4] = \mathbb{I}[r=2]$), Renju side asymmetry ($\mathbf{x}_{\mathrm{gl}}[5] = 2\sigma(s) - 1$ for $r=2$), and one-hot tactical VCF indicators at indices $6 + v_{\mathrm{my}}$ and $9 + v_{\mathrm{opp}}$ for $v_{\mathrm{my}}, v_{\mathrm{opp}} \in \{1, 2, 3\}$ (verified VCF win, complete negative search, or budget-exceeded unknown). From \texttt{B24}'s output policy logits $\mathbf{z} \in \mathbb{R}^{225}$ (projected at the root with resident \texttt{RootMix9} NNUE logits when enabled) and win--loss--draw logits $(z_W, z_L, z_D) \in \mathbb{R}^3$, the raw side-to-move value is $v_{\mathrm{net}}(s) = (e^{z_W} - e^{z_L}) / (e^{z_W} + e^{z_L} + e^{z_D}) \in (-1, 1)$.
 
-\subsection{$D_4$-Canonicalized Exact Proof-DAG}\label{subsec:proof_dag}
+\subsection{\texorpdfstring{$D_4$}{D4}-Canonicalized Exact Proof-DAG}\label{subsec:proof_dag}
 
 Standard MCTS solvers propagate exact win/loss labels strictly along tree edges \cite{winands2008monte}, whereas directed acyclic graph extensions \cite{saffidine2012ucd,kishimoto2012game} risk coordinate-frame mismatches under board symmetries or neural history features. \textsc{Omega-GPU} resolves this tension by maintaining \emph{dual} $D_4$-canonical Zobrist frames on every search node $n$. Let $\mathrm{mix} : \mathbb{Z}_{2^{64}} \to \mathbb{Z}_{2^{64}}$ denote the SplitMix64 bijection and $\mathrm{stone}(p, c) = \mathrm{mix}(4p + c + \text{\texttt{0x9e3779b97f4a7c15}})$. Each node maintains incremental 64-bit hashes across all eight symmetries $d \in \{0, \dots, 7\}$:
 \begin{equation}\label{eq:zobrist_dual}
@@ -51,13 +51,13 @@ breaking ties toward the smallest index $d$. Thus, move-order transpositions arr
 Each interned \texttt{ProofDag::Record} $R$ (stored in a collision-checked hash multimap of capacity $65{,}536$ keyed by $H_{d_{\mathrm{pf}}}(s)$ and verified by exact 256-bit canonical stone bitboards, rule $r$, and side $\sigma$) maintains: (i) certified integer bounds $[\ell(R), u(R)] \subseteq \{-1, 0, +1\}$ initialized to $[-1, +1]$; (ii) a canonical witness action $w(R) \in \{-1\} \cup \mathcal{B}$ in frame $d_{\mathrm{pf}}$; (iii) a monotonically intersected admissible action bitmask $A(R) \subseteq \mathcal{B}$ with cardinality $\kappa(R) = |A(R)|$ (initialized to $\kappa(R) = -1$ prior to probing); and (iv) forward child links $\mathcal{E}^+(R) \subseteq \mathcal{B} \times \mathcal{V}_{\mathrm{dag}}$ (storing parent-frame canonical moves $\pi_{d_{\mathrm{pf}}(n)}(a)$) alongside parent back-pointers $\mathcal{E}^-(R)$. Synchronization between any tree node $n$ and its record $R$ translates witness coordinates via $w(n) = \pi_{d_{\mathrm{pf}}(n)}^{-1}(w(R))$ on \texttt{absorb()} and $\pi_{d_{\mathrm{pf}}(n)}(w(n))$ on \texttt{publish()}.
 
 When $\ell(R) < u(R)$ and $\kappa(R) \ge 1$, let $L(R) = \{(a_{\mathrm{pf}}, R') \in \mathcal{E}^+(R) : a_{\mathrm{pf}} \in A(R)\}$ denote the linked admissible child edges. Because unlinked admissible moves $a_{\mathrm{pf}} \in A(R) \setminus \mathrm{dom}(L(R))$ retain the trivial upper bound $+1$, \texttt{ProofDag::derive}$(R)$ computes derived minimax bounds
-\begin{equation}\label{eq:dag_derive}
-\hat{\ell}(R) = \max\!\Big(\{-1\} \cup \big\{ -u(R') : (a_{\mathrm{pf}}, R') \in L(R) \big\}\Big), \qquad
-\hat{u}(R) = \begin{cases}
+\begin{align}\label{eq:dag_derive}
+\hat{\ell}(R) &= \max\!\Big(\{-1\} \cup \big\{ -u(R') : (a_{\mathrm{pf}}, R') \in L(R) \big\}\Big), \\
+\hat{u}(R) &= \begin{cases}
 \displaystyle\max_{(a_{\mathrm{pf}}, R') \in L(R)} \big(-\ell(R')\big), & \text{if } |L(R)| = \kappa(R), \\[8pt]
 +1, & \text{if } |L(R)| < \kappa(R),
-\end{cases}
-\end{equation}
+\end{cases} \nonumber
+\end{align}
 and contracts $[\ell(R), u(R)] \leftarrow [\max(\ell(R), \hat{\ell}(R)),\, \min(u(R), \hat{u}(R))]$ (or $[-1, -1]$ if $\kappa(R) = 0$), recording witness $w(R) = \arg\max_{(a_{\mathrm{pf}}, R') \in L(R)} (-u(R'))$ whenever $\hat{\ell}(R)$ improves $\ell(R)$. Any strict interval contraction enqueues $\mathcal{E}^-(R)$ into a breadth-first propagation queue (\texttt{notify}), cascading exact bounds upward across all transposing ancestors.
 
 \begin{proposition}[Soundness and Monotone Bound Tightening of $D_4$-Canonicalized \texttt{ProofDag}]\label{prop:proof_dag}
@@ -163,6 +163,7 @@ preferring an ambitious winning attempt that still mathematically guarantees at 
 \caption{Verified production parameters of Proof-DAG Neural MCTS in \textsc{Omega-GPU} (\texttt{v5}).}\label{tab:proof_mcts_params}
 \footnotesize
 \renewcommand{\arraystretch}{1.15}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{llcl}
 \hline
 \textbf{Symbol} & \textbf{Engine Parameter} & \textbf{Verified Value} & \textbf{Mathematical / Algorithmic Role} \\
@@ -181,7 +182,8 @@ $c_{\mathrm{fpu}}, \delta_{\mathrm{vl}}$ & \texttt{Options::fpu}, \texttt{proof\
 $\rho_{\mathrm{sup}}$ & \texttt{OMEGA\_SUPPORT\_FRACTION} & $0.20$ & Support-fraction visit floor $\max(1, \lceil \rho_{\mathrm{sup}} N_{\max} \rceil)$~\eqref{eq:support_floor} \\
 $\alpha_{\mathrm{prior}}, k_{\mathrm{pv}}$ & \texttt{OMEGA\_CPU\_PRIOR}, \texttt{\_PV\_ANCHOR\_PLIES} & $0.23,\; 4$ & \texttt{F20} KL-pooled root prior weight and CPU PV frontier plies \\
 \hline
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 \begin{proposition}[$1$-Lipschitz Continuity and Exact Proof-Bound Preservation of \texttt{F27} Hybrid Backup]\label{prop:f27_backup}
@@ -199,9 +201,12 @@ For any child node $c$ with valid proof bounds $-1 \le \ell(c) \le u(c) \le +1$ 
 
 \begin{proof}
 Since $\ell(c) \le u(c)$, the negated interval $I_c = [-u(c), -\ell(c)]$ is nonempty, closed, and convex. For any closed interval $[a, b] \subset \mathbb{R}$ ($a \le b$), Euclidean clamping $\Pi_{[a, b]}(x) = \min(\max(x, a), b)$ satisfies $|\Pi_{[a, b]}(x) - \Pi_{[a, b]}(y)| \le |x - y|$ for all $x, y \in \mathbb{R}$ because $x \mapsto \max(x, a)$ and $x \mapsto \min(x, b)$ are each $1$-Lipschitz. Applying this nonexpansive property to $x_i = (1 - \alpha)q_i + \alpha m_i$ ($i = 1, 2$) yields
-\[
-|F_c(q_1, m_1) - F_c(q_2, m_2)| \le |(1 - \alpha)(q_1 - q_2) + \alpha(m_1 - m_2)| \le (1 - \alpha)|q_1 - q_2| + \alpha|m_1 - m_2| \le \max\!\big(|q_1 - q_2|, |m_1 - m_2|\big),
-\]
+\begin{align*}
+|F_c(q_1, m_1) - F_c(q_2, m_2)|
+  &\le |(1 - \alpha)(q_1 - q_2) + \alpha(m_1 - m_2)| \\
+  &\le (1 - \alpha)|q_1 - q_2| + \alpha|m_1 - m_2|
+   \le \max\!\big(|q_1 - q_2|, |m_1 - m_2|\big),
+\end{align*}
 establishing~\eqref{eq:f27_lipschitz}. For~\eqref{eq:implicit_minimax}, we induct on the height $h(n)$ of node $n$ over $\mathcal{C}_{\mathrm{ready}}(n)$. At leaves ($h(n) = 0$, $\mathcal{C}_{\mathrm{ready}}(n) = \emptyset$), $|M_1(n) - M_2(n)| = |\Pi_{[\ell(n), u(n)]}(v_1) - \Pi_{[\ell(n), u(n)]}(v_2)| \le |v_1 - v_2| \le \|\Delta \hat{\mathbf{v}}\|_\infty$. For $h(n) \ge 1$, using $|\max_c (-M_1(c)) - \max_c (-M_2(c))| \le \max_c |M_1(c) - M_2(c)|$ together with $1$-Lipschitzness of $\Pi_{[\ell(n), u(n)]}$ gives $|M_1(n) - M_2(n)| \le \max_{c \in \mathcal{C}_{\mathrm{ready}}(n)} |M_1(c) - M_2(c)| \le \|\Delta \hat{\mathbf{v}}\|_\infty$.
 
 For part~(2), the image of $\Pi_{I_c}$ is $I_c = [-u(c), -\ell(c)]$, so $F_c(q, m) \in I_c$, $v_{\mathrm{vl}}(n, c) \in I_c$, and $\widetilde{V}_{\mathrm{edge}}(n, e) \in I_c$ directly by~\eqref{eq:f27_blend}--\eqref{eq:edge_mean_vl}. When $\ell(c) = u(c) = v^*$, the interval collapses to the singleton $I_c = [-v^*, -v^*] = \{-v^*\}$, forcing $F_c(q, m) = -v^*$, $v_{\mathrm{vl}}(n, c) = -v^*$, and $\frac{N(c)(-v^*) + P(c)(-v^*)}{N(c) + P(c)} = -v^*$, so $\widetilde{V}_{\mathrm{edge}}(n, e) = -v^*$ for all $(N(c), P(c))$.
@@ -211,6 +216,7 @@ For part~(3), Proposition~\ref{prop:proof_dag}(1) guarantees $\ell(c_e) \le V^*(
 
 \begin{algorithm}[t]
 \caption{Proof-DAG Neural MCTS with Implicit Minimax Backup (\textsc{Omega-GPU})}\label{alg:proof_dag_mcts}
+\footnotesize\linespread{0.92}\selectfont
 \begin{algorithmic}[1]
 \Require Root state $s_{\mathrm{root}}$ (rule $r \in \{1, 2\}$), soft/hard budgets $(T_{\mathrm{soft}}, T_{\mathrm{hard}})$, persistent \texttt{ProofDag} $\mathcal{G}_{\mathrm{dag}}$
 \Ensure Selected move $a^* \in \mathcal{L}(s_{\mathrm{root}})$ and certified root bounds $[\ell(s_{\mathrm{root}}), u(s_{\mathrm{root}})]$
